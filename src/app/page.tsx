@@ -1,225 +1,230 @@
-import { skills, categories, frameworks } from "@/lib/data";
+"use client";
+
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Star, Download, Zap, Search, Code, ShoppingBag } from "lucide-react";
+import { Loader2, Star, GitFork, ExternalLink, Search } from "lucide-react";
 
-export default function Home() {
-  const featuredSkills = skills.slice(0, 4);
-  const topRated = [...skills].sort((a, b) => b.rating - a.rating).slice(0, 3);
+interface GitHubRepo {
+  id: number;
+  name: string;
+  description: string;
+  owner: { login: string; avatar_url: string };
+  stargazers_count: number;
+  forks_count: number;
+  html_url: string;
+  topics: string[];
+  updated_at: string;
+}
+
+export default function SkillsMarketplace() {
+  const [repos, setRepos] = useState<GitHubRepo[]>([]);
+  const [filteredRepos, setFilteredRepos] = useState<GitHubRepo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    fetchOpenClawSkills();
+  }, []);
+
+  useEffect(() => {
+    if (searchQuery) {
+      const filtered = repos.filter(repo =>
+        repo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        repo.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        repo.topics.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()))
+      );
+      setFilteredRepos(filtered);
+    } else {
+      setFilteredRepos(repos);
+    }
+  }, [repos, searchQuery]);
+
+  async function fetchOpenClawSkills() {
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Search for OpenClaw-related repos on GitHub
+      const queries = [
+        'openclaw skill',
+        'openclaw agent',
+        'bankr skill',
+        'ai agent tool',
+      ];
+
+      const allRepos: GitHubRepo[] = [];
+
+      for (const query of queries) {
+        const response = await fetch(
+          `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=25`
+        );
+
+        if (!response.ok) {
+          if (response.status === 403) {
+            throw new Error('GitHub API rate limit exceeded. Please try again later.');
+          }
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+        allRepos.push(...data.items);
+      }
+
+      // Remove duplicates and sort by stars
+      const uniqueRepos = Array.from(new Map(allRepos.map(r => [r.id, r])).values());
+      uniqueRepos.sort((a, b) => b.stargazers_count - a.stargazers_count);
+
+      setRepos(uniqueRepos.slice(0, 50));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch skills');
+      console.error('Error fetching GitHub repos:', err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const formatStars = (count: number) => {
+    if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
+    return count.toString();
+  };
+
+  const getCategoryFromTopics = (topics: string[]) => {
+    if (topics.some(t => t.includes('trading') || t.includes('crypto'))) return 'Trading';
+    if (topics.some(t => t.includes('defi') || t.includes('yield'))) return 'DeFi';
+    if (topics.some(t => t.includes('social') || t.includes('twitter'))) return 'Social';
+    if (topics.some(t => t.includes('data') || t.includes('analytics'))) return 'Analytics';
+    return 'Tools';
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-8 h-8 animate-spin text-violet-600" />
+          <p className="text-muted-foreground">Loading skills from GitHub...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle className="text-red-600">Error Loading Skills</CardTitle>
+            <CardDescription>{error}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={fetchOpenClawSkills} className="w-full">
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
+    <div className="min-h-screen bg-slate-50">
       {/* Header */}
-      <header className="border-b bg-white/80 backdrop-blur-sm dark:bg-slate-950/80 sticky top-0 z-50">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
+      <header className="border-b bg-white sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center">
-              <Zap className="w-5 h-5 text-white" />
-            </div>
-            <span className="font-bold text-xl">AgentSkills</span>
+            <span className="font-bold text-xl">Agent Skills Marketplace</span>
+            <Badge variant="secondary">Live from GitHub</Badge>
           </div>
-          <nav className="hidden md:flex items-center gap-6">
-            <a href="#" className="text-sm font-medium hover:text-violet-600">Browse</a>
-            <a href="#" className="text-sm font-medium hover:text-violet-600">Categories</a>
-            <a href="#" className="text-sm font-medium hover:text-violet-600">Developers</a>
-            <a href="#" className="text-sm font-medium hover:text-violet-600">Docs</a>
-          </nav>
-          <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm">
-              <Code className="w-4 h-4 mr-2" />
-              Submit Skill
-            </Button>
+          <div className="text-sm text-muted-foreground">
+            {repos.length} skills found
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="container mx-auto px-4 py-12 md:py-20">
-        <div className="text-center max-w-3xl mx-auto">
-          <Badge variant="secondary" className="mb-4">
-            The App Store for AI Agents
-          </Badge>
-          <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-6">
-            Supercharge Your{" "}
-            <span className="bg-gradient-to-r from-violet-600 to-purple-600 bg-clip-text text-transparent">
-              AI Agent
-            </span>
-          </h1>
-          <p className="text-lg text-muted-foreground mb-8">
-            Discover, buy, and sell reusable skills for OpenClaw, Bankr, Claude, and more. 
-            Build powerful agents in minutes, not months.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button size="lg" className="bg-violet-600 hover:bg-violet-700">
-              <ShoppingBag className="w-5 h-5 mr-2" />
-              Browse Skills
-            </Button>
-            <Button size="lg" variant="outline">
-              <Code className="w-5 h-5 mr-2" />
-              Become a Developer
-            </Button>
-          </div>
+      <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search skills by name, description, or topic..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 max-w-md"
+          />
         </div>
-      </section>
 
-      {/* Stats */}
-      <section className="container mx-auto px-4 pb-12">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-          {[
-            { label: "Skills", value: "120+" },
-            { label: "Developers", value: "45" },
-            { label: "Downloads", value: "10K+" },
-            { label: "Categories", value: "8" },
-          ].map((stat) => (
-            <Card key={stat.label}>
-              <CardHeader className="pb-2 text-center">
-                <CardTitle className="text-3xl">{stat.value}</CardTitle>
-                <CardDescription>{stat.label}</CardDescription>
-              </CardHeader>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* Categories */}
-      <section className="container mx-auto px-4 py-12">
-        <h2 className="text-2xl font-bold mb-6">Browse by Category</h2>
-        <div className="flex flex-wrap gap-3">
-          {categories.map((category) => (
-            <Button
-              key={category}
-              variant={category === "All" ? "default" : "outline"}
-              size="sm"
-              className={category === "All" ? "bg-violet-600" : ""}
-            >
-              {category}
-            </Button>
-          ))}
-        </div>
-      </section>
-
-      {/* Featured Skills */}
-      <section className="container mx-auto px-4 py-12">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold">Featured Skills</h2>
-          <Button variant="outline" size="sm">View All</Button>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {featuredSkills.map((skill) => (
-            <Card key={skill.id} className="hover:shadow-lg transition-shadow">
+        {/* Skills Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredRepos.map((repo) => (
+            <Card key={repo.id} className="hover:shadow-lg transition-shadow">
               <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <Badge variant="outline">{skill.framework}</Badge>
-                  <div className="flex items-center gap-1">
-                    <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                    <span className="text-sm font-medium">{skill.rating}</span>
+                <div className="flex items-start justify-between">
+                  <Badge>{getCategoryFromTopics(repo.topics)}</Badge>
+                  <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Star className="w-4 h-4" />
+                      {formatStars(repo.stargazers_count)}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <GitFork className="w-4 h-4" />
+                      {formatStars(repo.forks_count)}
+                    </span>
                   </div>
                 </div>
-                <CardTitle className="text-lg mt-2">{skill.name}</CardTitle>
+
+                <a
+                  href={repo.html_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline"
+                >
+                  <CardTitle className="text-lg mt-2">{repo.name}</CardTitle>
+                </a>
+
                 <CardDescription className="line-clamp-2">
-                  {skill.description}
+                  {repo.description || "No description available"}
                 </CardDescription>
               </CardHeader>
+
               <CardContent>
-                <div className="flex items-center gap-2 mb-4">
-                  {skill.tags.map((tag) => (
-                    <Badge key={tag} variant="secondary" className="text-xs">
-                      {tag}
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {repo.topics.slice(0, 4).map((topic) => (
+                    <Badge key={topic} variant="secondary" className="text-xs">
+                      {topic}
                     </Badge>
                   ))}
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-2xl font-bold">${skill.price}</span>
-                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                    <Download className="w-4 h-4" />
-                    {skill.downloads}
-                  </div>
-                </div>
-                
-                <Button className="w-full mt-4 bg-violet-600 hover:bg-violet-700">
-                  View Details
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
 
-      {/* Top Rated */}
-      <section className="container mx-auto px-4 py-12">
-        <h2 className="text-2xl font-bold mb-6">Top Rated</h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {topRated.map((skill, index) => (
-            <Card key={skill.id} className="relative">
-              <div className="absolute -top-3 -left-3 w-8 h-8 rounded-full bg-violet-600 text-white flex items-center justify-center font-bold">
-                #{index + 1}
-              </div>
-              <CardHeader>
                 <div className="flex items-center justify-between">
-                  <Badge>{skill.category}</Badge>
-                  <div className="flex items-center gap-1">
-                    <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                    <span className="font-medium">{skill.rating}</span>
-                    <span className="text-sm text-muted-foreground">({skill.reviews})</span>
-                  </div>
-                </div>
-                <CardTitle className="mt-2">{skill.name}</CardTitle>
-                <CardDescription>{skill.description}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between">
-                  <div className="text-sm text-muted-foreground">
-                    by {skill.author}
-                  </div>
-                  <span className="text-xl font-bold">${skill.price}</span>
+                  <span className="text-sm text-muted-foreground">
+                    by {repo.owner.login}
+                  </span>
+
+                  <a
+                    href={repo.html_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Button variant="outline" size="sm">
+                      <ExternalLink className="w-4 h-4 mr-1" />
+                      View
+                    </Button>
+                  </a>
                 </div>
               </CardContent>
             </Card>
           ))}
         </div>
-      </section>
 
-      {/* CTA */}
-      <section className="container mx-auto px-4 py-16">
-        <Card className="bg-gradient-to-r from-violet-600 to-purple-600 text-white">
-          <CardContent className="p-8 md:p-12 text-center">
-            <h2 className="text-3xl font-bold mb-4">Build and Sell Your Own Skills</h2>
-            <p className="text-lg opacity-90 mb-6 max-w-2xl mx-auto">
-              Have a great agent skill? Package it up and sell it to thousands of AI agent builders. 
-              Keep 70% of every sale.
-            </p>
-            <Button size="lg" variant="secondary">
-              Start Developing
-            </Button>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t bg-slate-50 dark:bg-slate-950 mt-20">
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center">
-                <Zap className="w-4 h-4 text-white" />
-              </div>
-              <span className="font-bold">AgentSkills</span>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Built by Eli5DeFi • Powered by OpenClaw
-            </p>
-            <div className="flex items-center gap-4">
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground">Twitter</a>
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground">GitHub</a>
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground">Docs</a>
-            </div>
+        {filteredRepos.length === 0 && (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground">No skills match your search</p>
           </div>
-        </div>
-      </footer>
+        )}
+      </div>
     </div>
   );
 }
